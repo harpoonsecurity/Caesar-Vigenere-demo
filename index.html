@@ -1,0 +1,1299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Caesar &amp; Vigenère, broken in your browser — the q is silent</title>
+<meta name="description" content="The substitution ciphers that taught the world to think about keys — and the frequency-analysis attacks that ended their usefulness. Walk through Caesar and Vigenère, then watch them get broken in real time.">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,600;0,9..144,800;1,9..144,400&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+<style>
+  :root {
+    --ink:           #0d0d0e;
+    --paper:         #f1ece2;
+    --paper-soft:    #e8e1d3;
+    --paper-deep:    #ddd4be;
+    --rule:          #2a2a2c;
+    --accent:        #d2492a;
+    --accent-deep:   #a0341d;
+    --muted:         #6b6760;
+    --good:          #5a8a55;
+    --highlight:     #f7d8a5;
+    --classical:     #c97a4c;
+    --break:         #b85e3a;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 400; line-height: 1.6;
+    overflow-x: hidden;
+    background-image:
+      radial-gradient(circle at 25% 15%, rgba(13,13,14,0.025) 1px, transparent 1.5px),
+      radial-gradient(circle at 75% 80%, rgba(13,13,14,0.02) 1px, transparent 1.5px),
+      radial-gradient(circle at 50% 50%, rgba(13,13,14,0.015) 1px, transparent 1.5px);
+    background-size: 23px 23px, 31px 31px, 17px 17px;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+  a { color: var(--accent); text-decoration: none; border-bottom: 1px solid currentColor; padding-bottom: 1px; }
+  a:hover { color: var(--accent-deep); }
+
+  /* NAV */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    padding: 18px 48px;
+    background: rgba(241,236,226,0.94);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--rule);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  nav .brand { font-family: 'JetBrains Mono', monospace; font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 500; }
+  nav .brand a { color: var(--ink); border: 0; }
+  nav .brand .silent { text-decoration: line-through; text-decoration-thickness: 1.5px; color: var(--muted); }
+  nav ul { list-style: none; display: flex; gap: 28px; }
+  nav ul a { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.1em; color: var(--ink); border: 0; text-transform: uppercase; }
+  nav ul a:hover { color: var(--accent); }
+  @media (max-width: 720px) { nav { padding: 14px 20px; } nav ul { display: none; } }
+
+  /* HERO */
+  main { padding-top: 80px; max-width: 1280px; margin: 0 auto; }
+  header.hero { padding: 60px 48px 40px; border-bottom: 1px solid var(--rule); }
+  @media (max-width: 720px) { header.hero { padding: 40px 24px 28px; } }
+  .hero-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    letter-spacing: 0.1em; text-transform: uppercase;
+    margin-bottom: 24px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .hero-meta .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--classical); box-shadow: 0 0 0 4px rgba(201,122,76,0.25); }
+  header.hero h1 {
+    font-family: 'Fraunces', serif;
+    font-weight: 300; font-size: clamp(46px, 8vw, 92px);
+    line-height: 1.0; letter-spacing: -0.03em; margin-bottom: 18px;
+  }
+  header.hero h1 em { font-style: italic; color: var(--accent); font-weight: 400; }
+  header.hero h1 .amp { font-style: italic; font-weight: 300; color: var(--muted); }
+  header.hero p.lede {
+    font-size: clamp(17px, 1.5vw, 20px);
+    line-height: 1.55;
+    max-width: 720px;
+  }
+
+  /* SECTIONS */
+  section { padding: 60px 48px; }
+  @media (max-width: 720px) { section { padding: 40px 24px; } }
+  .section-head {
+    display: flex; align-items: baseline; gap: 24px;
+    margin-bottom: 36px;
+    border-bottom: 1px solid var(--ink); padding-bottom: 14px;
+  }
+  .section-num { font-family: 'JetBrains Mono', monospace; font-size: 11px; letter-spacing: 0.2em; color: var(--muted); }
+  .section-title {
+    font-family: 'Fraunces', serif; font-weight: 400; font-style: italic;
+    font-size: clamp(28px, 4vw, 40px);
+    letter-spacing: -0.02em; flex: 1;
+  }
+  .section-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--paper); padding: 5px 11px;
+  }
+  .section-tag.classical { background: var(--classical); }
+  .section-tag.break { background: var(--break); }
+
+  /* PRIMER */
+  .primer-essay {
+    margin-top: 24px;
+    padding: 28px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    margin-bottom: 24px;
+  }
+  .primer-essay p { font-size: 16px; line-height: 1.7; margin-bottom: 14px; }
+  .primer-essay p:last-child { margin-bottom: 0; }
+  .primer-essay em.highlight {
+    font-style: normal;
+    background: var(--highlight);
+    padding: 0 3px;
+  }
+
+  /* INPUT CARDS */
+  .payload-card {
+    border: 1px solid var(--ink);
+    background: var(--paper-soft);
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+  .payload-card .pc-row {
+    display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    margin-bottom: 14px;
+  }
+  .payload-card .pc-row:last-child { margin-bottom: 0; }
+  .payload-card label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.15em; text-transform: uppercase;
+    color: var(--muted); flex: 0 0 auto;
+  }
+  .payload-card input[type="text"], .payload-card textarea {
+    flex: 1; min-width: 200px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    padding: 9px 12px;
+    color: var(--ink);
+    resize: vertical;
+  }
+  .payload-card textarea { min-height: 80px; }
+  .payload-card input:focus, .payload-card textarea:focus { outline: none; border-color: var(--accent); }
+  .payload-card input[type="number"] {
+    width: 80px; font-family: 'JetBrains Mono', monospace; font-size: 14px;
+    background: var(--paper); border: 1px solid var(--rule);
+    padding: 9px 12px;
+  }
+  .payload-card input[type="range"] { flex: 1; min-width: 200px; }
+  .payload-card button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    padding: 9px 16px;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink); cursor: pointer;
+  }
+  .payload-card button:hover { background: var(--ink); color: var(--paper); }
+  .payload-card button.primary { background: var(--accent); color: var(--paper); border-color: var(--accent); }
+  .payload-card button.primary:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+  .payload-card button.break { background: var(--break); color: var(--paper); border-color: var(--break); }
+  .payload-card button.break:hover { background: var(--accent-deep); border-color: var(--accent-deep); }
+  .payload-card .shift-display {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 22px; font-weight: 500; color: var(--accent-deep);
+    min-width: 50px; text-align: center;
+  }
+
+  /* CIPHER WHEEL (Caesar) */
+  .wheel-card {
+    border: 1px solid var(--ink);
+    background: var(--paper-soft);
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+  .wheel-row {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    margin-bottom: 8px;
+    overflow-x: auto;
+  }
+  .wheel-row .wr-label {
+    font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+  .wheel-row .alphabet {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .wheel-row .letter {
+    width: 26px; height: 26px;
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--ink);
+    transition: all 0.2s;
+  }
+  .wheel-row .letter.shifted { background: var(--paper-deep); }
+
+  /* TEXT GRID (plain/cipher mapping) */
+  .text-grid {
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    line-height: 1.9;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+  .text-grid .label {
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+    display: block;
+  }
+  .text-grid.plaintext { background: var(--paper); }
+  .text-grid.ciphertext { background: var(--ink); color: var(--paper); }
+  .text-grid.ciphertext .label { color: rgba(241,236,226,0.55); }
+  .text-grid.recovered { background: var(--highlight); }
+
+  /* VIGENÈRE alignment view */
+  .vig-align {
+    border: 1px solid var(--rule);
+    background: var(--paper);
+    padding: 16px;
+    margin-bottom: 14px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 14px;
+    overflow-x: auto;
+    line-height: 1.6;
+  }
+  .vig-align .row-label {
+    display: inline-block;
+    font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--muted);
+    width: 100px;
+  }
+  .vig-align .row-letters .ch { display: inline-block; width: 17px; text-align: center; }
+  .vig-align .row-letters .ch.key { color: var(--accent); }
+  .vig-align .row-letters .ch.plain { color: var(--ink); }
+  .vig-align .row-letters .ch.cipher { color: var(--accent-deep); font-weight: 500; }
+  .vig-align .row-letters .ch.nonalpha { color: var(--muted); }
+
+  /* FREQUENCY CHART */
+  .freq-card {
+    border: 1px solid var(--ink);
+    background: var(--paper-soft);
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+  .freq-chart {
+    display: grid;
+    grid-template-columns: repeat(26, 1fr);
+    gap: 2px;
+    align-items: end;
+    height: 140px;
+    margin-top: 14px;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .freq-bar {
+    background: var(--ink);
+    position: relative;
+    transition: height 0.3s;
+  }
+  .freq-bar.expected {
+    background: var(--accent-deep);
+    opacity: 0.75;
+  }
+  .freq-bar .freq-letter {
+    position: absolute;
+    bottom: -18px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .freq-bar .freq-pct {
+    position: absolute;
+    top: -16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    color: var(--muted);
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .freq-bar:hover .freq-pct { opacity: 1; }
+  .freq-legend {
+    display: flex; gap: 18px; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    color: var(--muted);
+    margin-top: 18px;
+  }
+  .freq-legend .swatch {
+    display: inline-block; width: 12px; height: 12px;
+    margin-right: 6px;
+    vertical-align: middle;
+  }
+  .freq-legend .swatch.observed { background: var(--ink); }
+  .freq-legend .swatch.expected { background: var(--accent-deep); opacity: 0.75; }
+
+  /* CANDIDATE LIST (Caesar break) */
+  .candidate-list {
+    border: 1px solid var(--ink);
+    background: var(--paper-soft);
+    padding: 22px;
+    margin-bottom: 24px;
+  }
+  .candidate-list h4 {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .candidate-row {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    padding: 8px 12px;
+    border-bottom: 1px dashed var(--rule);
+    display: flex; gap: 14px;
+    align-items: center;
+  }
+  .candidate-row:last-child { border-bottom: none; }
+  .candidate-row.winner {
+    background: var(--highlight);
+    border-color: var(--accent);
+  }
+  .candidate-row.winner::before {
+    content: '✓';
+    color: var(--good);
+    font-weight: 500;
+  }
+  .candidate-row .shift {
+    flex: 0 0 50px;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .candidate-row .score {
+    flex: 0 0 110px;
+    font-size: 11px;
+    color: var(--accent-deep);
+  }
+  .candidate-row .preview {
+    flex: 1;
+    color: var(--ink);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .candidate-row.winner .preview { font-weight: 500; }
+
+  /* IOC TABLE */
+  .ioc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    margin-bottom: 18px;
+  }
+  .ioc-table th, .ioc-table td {
+    padding: 8px 12px;
+    border: 1px solid var(--rule);
+    text-align: right;
+  }
+  .ioc-table th {
+    background: var(--ink); color: var(--paper);
+    font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .ioc-table td:first-child { text-align: left; color: var(--muted); }
+  .ioc-table tr.winner { background: var(--highlight); }
+  .ioc-table tr.winner td { font-weight: 500; color: var(--accent-deep); }
+
+  /* OUTPUT BOXES */
+  .recovered-key {
+    border: 2px solid var(--accent);
+    background: var(--highlight);
+    padding: 16px 22px;
+    margin-bottom: 18px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .recovered-key .lbl {
+    font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase;
+    color: var(--accent-deep);
+    margin-bottom: 6px;
+  }
+  .recovered-key .val {
+    font-size: 24px;
+    color: var(--accent-deep);
+    font-weight: 500;
+    letter-spacing: 0.1em;
+  }
+
+  /* NOTE */
+  .note {
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    padding: 24px 28px;
+    margin-bottom: 24px;
+  }
+  .note .note-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.2em; text-transform: uppercase;
+    color: var(--muted); margin-bottom: 8px;
+  }
+  .note h3 {
+    font-family: 'Fraunces', serif;
+    font-weight: 400; font-style: italic;
+    font-size: 24px; margin-bottom: 14px;
+  }
+  .note p { font-size: 15.5px; line-height: 1.65; margin-bottom: 12px; }
+  .note p:last-child { margin-bottom: 0; }
+  .note code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    background: var(--paper-deep);
+    padding: 1px 5px;
+    border-radius: 2px;
+  }
+  .note em.h { font-style: normal; background: var(--highlight); padding: 0 3px; }
+
+  /* Footer */
+  footer {
+    padding: 40px 48px 60px;
+    border-top: 1px solid var(--rule);
+    margin-top: 60px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px; letter-spacing: 0.08em;
+    color: var(--muted);
+    display: flex; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+  }
+  footer a { color: var(--ink); border-bottom-color: var(--rule); }
+  footer a:hover { color: var(--accent); border-color: var(--accent); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <a href="/">the q is <span class="silent">silent</span></a>
+  </div>
+  <ul>
+    <li><a href="/#about">About</a></li>
+    <li><a href="/#apps">Apps</a></li>
+    <li><a href="/guides/">Guides</a></li>
+    <li><a href="/#contact">Contact</a></li>
+  </ul>
+</nav>
+
+<main>
+
+  <header class="hero">
+    <div class="hero-meta">
+      <span class="dot"></span>
+      <span>v0.1 — interactive · ciphers from the BC era · breakable in milliseconds</span>
+    </div>
+    <h1>Caesar <span class="amp">&amp;</span> <em>Vigenère</em>, broken in your browser</h1>
+    <p class="lede">
+      Two thousand years of cryptography start here — with a single letter
+      shift and the polyalphabetic key that hid messages for three centuries
+      before frequency analysis caught up. Encrypt with both, then watch a
+      browser-side attacker strip them down to plaintext using nothing but
+      the statistics of English.
+    </p>
+  </header>
+
+  <!-- ============ /01 PRIMER ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/01</span>
+      <h2 class="section-title">what's a substitution cipher?</h2>
+      <span class="section-tag classical">classical</span>
+    </div>
+
+    <div class="primer-essay">
+      <p>
+        A <em class="highlight">substitution cipher</em> replaces each letter of the
+        plaintext with a different letter, according to a fixed rule. The
+        rule — the <strong>key</strong> — is what the sender and receiver
+        share; everything else is public. That separation between the
+        algorithm and the secret is one of the oldest and most important
+        ideas in cryptography.
+      </p>
+      <p>
+        <strong>Caesar's cipher</strong> (used by Julius Caesar around 50 BC)
+        is the simplest possible substitution: shift every letter by a fixed
+        amount. The key is just one number from 0 to 25 — 25 keys total, so
+        the entire keyspace fits in a sentence.
+      </p>
+      <p>
+        <strong>Vigenère's cipher</strong> (Bellaso 1553, misattributed to
+        Blaise de Vigenère in 1586) makes the shift change with each letter,
+        cycling through the letters of a keyword. For three centuries it was
+        called <em>le chiffre indéchiffrable</em> — the indecipherable cipher
+        — until Charles Babbage and Friedrich Kasiski independently broke it
+        in the 1850s.
+      </p>
+      <p>
+        Both ciphers are completely broken today by tools that fit in a few
+        hundred lines of code. We'll watch them break below — but the
+        important takeaway isn't that they're weak. It's that
+        <em class="h">the design failure that breaks them</em> — leaking the
+        statistical structure of the underlying language — is the same
+        failure mode that haunts modern cryptography too. AES is engineered
+        precisely to avoid this leak.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ /02 CAESAR ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/02</span>
+      <h2 class="section-title">Caesar — shift every letter</h2>
+      <span class="section-tag classical">substitution</span>
+    </div>
+
+    <div class="payload-card">
+      <div class="pc-row">
+        <label>Plaintext</label>
+        <textarea id="caesar-plain" rows="3">It is a truth universally acknowledged that a single man in possession of a good fortune must be in want of a wife.</textarea>
+      </div>
+      <div class="pc-row">
+        <label>Shift k</label>
+        <input type="range" id="caesar-shift" min="0" max="25" value="3">
+        <span class="shift-display" id="caesar-shift-val">3</span>
+        <button id="caesar-encrypt" class="primary">Encrypt</button>
+        <button id="caesar-decrypt">Decrypt</button>
+      </div>
+    </div>
+
+    <div class="wheel-card">
+      <div class="wheel-row">
+        <div class="wr-label">// alphabet (plaintext side)</div>
+        <div class="alphabet" id="caesar-alpha-plain"></div>
+      </div>
+      <div class="wheel-row">
+        <div class="wr-label">// shifted alphabet (ciphertext side)</div>
+        <div class="alphabet" id="caesar-alpha-cipher"></div>
+      </div>
+    </div>
+
+    <div class="text-grid plaintext">
+      <span class="label">// plaintext</span>
+      <div id="caesar-plain-display"></div>
+    </div>
+    <div class="text-grid ciphertext">
+      <span class="label">// ciphertext</span>
+      <div id="caesar-cipher-display"></div>
+    </div>
+
+    <div class="note">
+      <div class="note-label">// what's happening</div>
+      <h3>Each letter gets the same shift</h3>
+      <p>
+        For a shift of <code>k</code>, plaintext letter <code>P</code> maps to
+        ciphertext letter <code>C = (P + k) mod 26</code>. With <code>k = 3</code>
+        — Caesar's actual shift, according to Suetonius — A becomes D, B becomes E,
+        and so on, with X, Y, Z wrapping around to A, B, C.
+      </p>
+      <p>
+        Decryption is just the inverse shift: <code>P = (C − k) mod 26</code>.
+        Because the operation is symmetric, the same algorithm runs both ways
+        with opposite signs.
+      </p>
+      <p>
+        Notice the keyspace: <em class="h">25 possible shifts</em> (shift 0 is
+        the identity). An attacker can try them all in microseconds, even
+        without knowing anything about the language. This is what
+        cryptographers call a <strong>brute-force-feasible</strong> cipher.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ /03 BREAKING CAESAR ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/03</span>
+      <h2 class="section-title">breaking Caesar — frequency analysis</h2>
+      <span class="section-tag break">attacker</span>
+    </div>
+
+    <div class="primer-essay">
+      <p>
+        Even without trying every shift, you can spot the right one
+        instantly: <em class="highlight">letter frequencies in English are
+        wildly uneven</em>. E is ~12.7%, T is ~9.1%, A is ~8.2%; while
+        Z is 0.07%, Q is 0.10%, J is 0.15%. A Caesar shift just rotates
+        the histogram — the shape stays identical.
+      </p>
+      <p>
+        So the attack is to compare the frequency histogram of the ciphertext
+        to the expected English histogram, with each candidate shift
+        applied. The shift that minimizes the difference (measured by
+        chi-squared) is the right one.
+      </p>
+    </div>
+
+    <div class="payload-card">
+      <div class="pc-row">
+        <label>Ciphertext</label>
+        <textarea id="caesar-attack-input" rows="3">LW LV D WUXWK XQLYHUVDOOB DFNQRZOHGJHG WKDW D VLQJOH PDQ LQ SRVVHVVLRQ RI D JRRG IRUWXQH PXVW EH LQ ZDQW RI D ZLIH.</textarea>
+      </div>
+      <div class="pc-row">
+        <button id="caesar-break" class="break">Break it</button>
+        <button id="caesar-attack-from-above">Use ciphertext from above</button>
+      </div>
+    </div>
+
+    <div class="freq-card">
+      <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px;">// observed letter frequency in ciphertext (vs. expected English)</h4>
+      <div class="freq-chart" id="caesar-freq-chart"></div>
+      <div class="freq-legend">
+        <div><span class="swatch observed"></span>observed (ciphertext)</div>
+        <div><span class="swatch expected"></span>expected (English)</div>
+      </div>
+    </div>
+
+    <div class="candidate-list" id="caesar-candidates" style="display:none;">
+      <h4>// all 26 candidate shifts, ranked by χ² fit to English</h4>
+      <div id="caesar-candidate-rows"></div>
+    </div>
+
+    <div class="text-grid recovered" id="caesar-recovered" style="display:none;">
+      <span class="label">// best decryption</span>
+      <div id="caesar-recovered-text"></div>
+    </div>
+
+    <div class="note">
+      <div class="note-label">// why this works</div>
+      <h3>Statistics > brute force</h3>
+      <p>
+        Even if Caesar had used a thousand-letter alphabet (1000 possible
+        keys), the attack still works in microseconds. The keyspace size
+        doesn't matter — what matters is whether the ciphertext leaks
+        statistical structure.
+      </p>
+      <p>
+        Modern stream ciphers (AES-CTR, ChaCha20) are designed precisely so
+        that the ciphertext has the <em class="h">flat frequency distribution
+        of uniform random noise</em>, regardless of the plaintext. No matter
+        how many bytes you intercept, the frequency histogram looks like
+        random data. That's the property classical ciphers fail at — and
+        the property modern ones provide by construction.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ /04 VIGENÈRE ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/04</span>
+      <h2 class="section-title">Vigenère — a key that cycles</h2>
+      <span class="section-tag classical">polyalphabetic</span>
+    </div>
+
+    <div class="primer-essay">
+      <p>
+        Vigenère's clever idea: instead of one shift for every letter, use
+        a <em class="highlight">repeating keyword</em>. Each plaintext letter is
+        shifted by the corresponding letter of the key (cycled to match
+        plaintext length). Different positions get different shifts, so
+        the same plaintext letter doesn't always become the same
+        ciphertext letter.
+      </p>
+      <p>
+        That destroys the simple frequency histogram that breaks Caesar.
+        The character "E" in plaintext might map to "M" in one position
+        and "Q" in another, depending on which key letter is currently
+        active. For a 5-letter key, every position uses one of 5 different
+        Caesar shifts, cycling.
+      </p>
+    </div>
+
+    <div class="payload-card">
+      <div class="pc-row">
+        <label>Plaintext</label>
+        <textarea id="vig-plain" rows="3">It is a truth universally acknowledged that a single man in possession of a good fortune must be in want of a wife.</textarea>
+      </div>
+      <div class="pc-row">
+        <label>Key</label>
+        <input type="text" id="vig-key" value="LEMON" maxlength="20">
+        <button id="vig-encrypt" class="primary">Encrypt</button>
+        <button id="vig-decrypt">Decrypt</button>
+      </div>
+    </div>
+
+    <div class="vig-align" id="vig-alignment">
+      <div><span class="row-label">plaintext</span><span class="row-letters" id="vig-row-plain"></span></div>
+      <div><span class="row-label">key (cycled)</span><span class="row-letters" id="vig-row-key"></span></div>
+      <div><span class="row-label">ciphertext</span><span class="row-letters" id="vig-row-cipher"></span></div>
+    </div>
+
+    <div class="text-grid ciphertext">
+      <span class="label">// ciphertext</span>
+      <div id="vig-cipher-display"></div>
+    </div>
+
+    <div class="note">
+      <div class="note-label">// what's happening</div>
+      <h3>One Caesar shift per key position</h3>
+      <p>
+        For each plaintext letter at position <code>i</code>, the cipher uses
+        the key letter at position <code>i mod len(key)</code> as the shift.
+        Mathematically: <code>C[i] = (P[i] + K[i mod n]) mod 26</code>.
+      </p>
+      <p>
+        With key <code>LEMON</code> (L=11, E=4, M=12, O=14, N=13), position 0
+        of the plaintext is shifted by 11, position 1 by 4, position 2 by
+        12, position 3 by 14, position 4 by 13, then position 5 by 11 again,
+        and so on.
+      </p>
+      <p>
+        For 300 years this was thought unbreakable. The flat frequency
+        distribution of the ciphertext (every letter shows up roughly
+        equally) hid the underlying English structure — at least, until
+        someone realized the key length was the chink in the armor.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ /05 BREAKING VIGENÈRE ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/05</span>
+      <h2 class="section-title">breaking Vigenère — Kasiski + frequency</h2>
+      <span class="section-tag break">attacker</span>
+    </div>
+
+    <div class="primer-essay">
+      <p>
+        Friedrich Kasiski (1863) and Charles Babbage (~1854, unpublished)
+        independently noticed that <em class="highlight">if you can recover the
+        key length</em>, Vigenère collapses into a stack of independent Caesar
+        ciphers — one per key position — and each falls to plain frequency
+        analysis.
+      </p>
+      <p>
+        The modern way to find the key length is the
+        <em class="highlight">Index of Coincidence</em>: the probability that
+        two randomly-chosen letters of the text are the same. English text
+        has IoC ≈ 0.067. Random uniform text has IoC ≈ 0.0385. If you split
+        a Vigenère ciphertext into <code>n</code> streams (every <code>n</code>th
+        letter into the same stream), the streams will have English-like
+        IoC <em>only when n is a multiple of the key length</em>. Otherwise
+        they'll look random.
+      </p>
+    </div>
+
+    <div class="payload-card">
+      <div class="pc-row">
+        <label>Ciphertext</label>
+        <textarea id="vig-attack-input" rows="3">Tx ug n evghu frujrcwmzyj eoyazaxsqrip hulx m gvykxs zlr ub czwesfdmab bq e scbo jafgfrq ahdx ns vy ambg zj m kvqi.</textarea>
+      </div>
+      <div class="pc-row">
+        <button id="vig-break" class="break">Break it</button>
+        <button id="vig-attack-from-above">Use ciphertext from above</button>
+      </div>
+    </div>
+
+    <div class="freq-card" id="vig-attack-output" style="display:none;">
+      <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 12px;">// step 1: index of coincidence per candidate key length</h4>
+      <table class="ioc-table" id="vig-ioc-table"></table>
+      <h4 style="font-family: 'JetBrains Mono', monospace; font-size: 10px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; margin-top: 14px;">// step 2: frequency analysis on each stream → recovered key</h4>
+      <div class="recovered-key">
+        <div class="lbl">// recovered key</div>
+        <div class="val" id="vig-recovered-key">—</div>
+      </div>
+      <div class="text-grid recovered">
+        <span class="label">// decryption with recovered key</span>
+        <div id="vig-recovered-text"></div>
+      </div>
+    </div>
+
+    <div class="note">
+      <div class="note-label">// why this works</div>
+      <h3>Vigenère wasn't a new cipher. It was 5 Caesars in a coat.</h3>
+      <p>
+        Once you know the key length is, say, 5, you treat the ciphertext as
+        five interleaved Caesar ciphertexts: positions 0, 5, 10, 15, … all
+        used the same shift, and so on for each offset. Each of those streams
+        is just a Caesar cipher, breakable by frequency analysis as before.
+      </p>
+      <p>
+        Stitch the recovered shifts back together in the right order, convert
+        each shift to a letter (0=A, 1=B, …), and you have the keyword.
+        Decrypt with the keyword, and you've recovered the plaintext.
+      </p>
+      <p>
+        Total computational cost: a few thousand operations. The cipher that
+        held the title of <em>indéchiffrable</em> for 300 years now falls in
+        a fraction of a second on a phone.
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ /06 WHY THIS STILL MATTERS ============ -->
+  <section>
+    <div class="section-head">
+      <span class="section-num">/06</span>
+      <h2 class="section-title">what survives, what doesn't</h2>
+    </div>
+
+    <div class="primer-essay">
+      <p>
+        Caesar and Vigenère are useless for hiding messages today, but two
+        of their ideas <em class="highlight">survive verbatim in modern
+        cryptography</em>:
+      </p>
+      <p>
+        <strong>1. The plaintext-key separation</strong>. Caesar's attacker
+        knew the algorithm — shift letters — but didn't know the shift. That
+        framework is now Kerckhoffs's principle: a cryptosystem should be
+        secure even if everything but the key is public. AES, RSA, ML-KEM
+        all follow this; their algorithms are published in NIST documents
+        and only the keys are secret.
+      </p>
+      <p>
+        <strong>2. The polyalphabetic idea</strong>. Vigenère's "different
+        shift per position" matures into the
+        <em class="h">stream cipher</em>: a key-derived sequence of bytes
+        XOR'd into the plaintext, where each byte's "shift" is essentially
+        random. ChaCha20 and AES-CTR are 21st-century Vigenères, with key
+        material indistinguishable from random — so the IoC trick can't
+        find anything to grab onto.
+      </p>
+      <p>
+        What dies with Caesar and Vigenère is the assumption that
+        <em class="highlight">small keyspaces or simple structures</em> can hide
+        plaintext from a determined adversary with statistical tools. Every
+        modern primitive is tested by the same question:
+        "<em>could the ciphertext distribution be distinguished from random
+        with any computational budget short of the keyspace size?</em>" The
+        answer for AES, after 25 years of attack, is still no. The answer
+        for Caesar after about 5 minutes was yes.
+      </p>
+    </div>
+
+    <div class="note">
+      <div class="note-label">// the lineage</div>
+      <h3>From letters to bits</h3>
+      <p>
+        The arc from Caesar to AES is a long one — 2000+ years of "what if
+        we made the alphabet bigger / the key longer / the shift smarter."
+        Every step taught the field something. Caesar taught the value of
+        a secret rule. Vigenère taught the limits of polyalphabetic
+        thinking. The Enigma machine pushed polyalphabetic to its
+        electromechanical extreme. Shannon (1949) finally formalized
+        what "perfect secrecy" means and proved it requires a one-time
+        pad (key as long as the message).
+      </p>
+      <p>
+        Modern cryptography is the art of getting <em>computationally
+        indistinguishable</em> from one-time-pad security with practical
+        key sizes. AES, ChaCha20, and HMAC achieve that against classical
+        attackers. ML-KEM and ML-DSA achieve it against quantum ones. None
+        of which would have made sense without first understanding why
+        Caesar fails.
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div>the <span class="silent" style="text-decoration: line-through; color: var(--muted);">q</span> is silent · open source</div>
+  <div>
+    <a href="/">home</a> ·
+    <a href="/guides/">guides</a> ·
+    <a href="https://github.com/harpoonsecurity" target="_blank" rel="noopener">github</a>
+  </div>
+</footer>
+
+<script>
+"use strict";
+
+/* ============================================================
+   English letter frequencies (percent)
+   Source: Norvig analysis of Google Books n-grams
+   ============================================================ */
+const ENGLISH_FREQ = {
+  A: 8.04, B: 1.48, C: 3.34, D: 3.82, E: 12.49,
+  F: 2.40, G: 1.87, H: 5.05, I: 7.57, J: 0.16,
+  K: 0.54, L: 4.07, M: 2.51, N: 7.23, O: 7.64,
+  P: 2.14, Q: 0.12, R: 6.28, S: 6.51, T: 9.28,
+  U: 2.73, V: 1.05, W: 1.68, X: 0.23, Y: 1.66, Z: 0.09
+};
+const ENGLISH_FREQ_ARR = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(l => ENGLISH_FREQ[l]);
+
+/* ============================================================
+   Caesar
+   ============================================================ */
+
+function caesarShift(text, k) {
+  k = ((k % 26) + 26) % 26;
+  return text.replace(/[a-zA-Z]/g, ch => {
+    const isUpper = ch >= 'A' && ch <= 'Z';
+    const base = isUpper ? 65 : 97;
+    return String.fromCharCode(((ch.charCodeAt(0) - base + k) % 26) + base);
+  });
+}
+
+function caesarEncrypt(text, k) { return caesarShift(text, k); }
+function caesarDecrypt(text, k) { return caesarShift(text, -k); }
+
+/* ============================================================
+   Vigenère
+   ============================================================ */
+
+function normalizeKey(key) {
+  return key.toUpperCase().replace(/[^A-Z]/g, '');
+}
+
+function vigenereEncrypt(text, key) {
+  const k = normalizeKey(key);
+  if (!k) return text;
+  let ki = 0;
+  return text.replace(/[a-zA-Z]/g, ch => {
+    const isUpper = ch >= 'A' && ch <= 'Z';
+    const base = isUpper ? 65 : 97;
+    const shift = k.charCodeAt(ki % k.length) - 65;
+    ki++;
+    return String.fromCharCode(((ch.charCodeAt(0) - base + shift) % 26) + base);
+  });
+}
+
+function vigenereDecrypt(text, key) {
+  const k = normalizeKey(key);
+  if (!k) return text;
+  let ki = 0;
+  return text.replace(/[a-zA-Z]/g, ch => {
+    const isUpper = ch >= 'A' && ch <= 'Z';
+    const base = isUpper ? 65 : 97;
+    const shift = k.charCodeAt(ki % k.length) - 65;
+    ki++;
+    return String.fromCharCode(((ch.charCodeAt(0) - base - shift + 26) % 26) + base);
+  });
+}
+
+/* ============================================================
+   Frequency analysis utilities
+   ============================================================ */
+
+function letterCounts(text) {
+  const counts = new Array(26).fill(0);
+  let total = 0;
+  for (const ch of text.toUpperCase()) {
+    if (ch >= 'A' && ch <= 'Z') {
+      counts[ch.charCodeAt(0) - 65]++;
+      total++;
+    }
+  }
+  return { counts, total };
+}
+
+function letterPercents(text) {
+  const { counts, total } = letterCounts(text);
+  if (total === 0) return new Array(26).fill(0);
+  return counts.map(c => (c / total) * 100);
+}
+
+// Chi-squared distance to English distribution
+function chiSquared(text) {
+  const { counts, total } = letterCounts(text);
+  if (total === 0) return Infinity;
+  let chi = 0;
+  for (let i = 0; i < 26; i++) {
+    const expected = (ENGLISH_FREQ_ARR[i] / 100) * total;
+    chi += Math.pow(counts[i] - expected, 2) / Math.max(expected, 0.5);
+  }
+  return chi;
+}
+
+// Index of Coincidence
+function indexOfCoincidence(text) {
+  const { counts, total } = letterCounts(text);
+  if (total < 2) return 0;
+  let sum = 0;
+  for (let i = 0; i < 26; i++) sum += counts[i] * (counts[i] - 1);
+  return sum / (total * (total - 1));
+}
+
+/* ============================================================
+   Caesar break
+   ============================================================ */
+
+function breakCaesar(ciphertext) {
+  const candidates = [];
+  for (let k = 0; k < 26; k++) {
+    const decrypted = caesarShift(ciphertext, -k);
+    candidates.push({ shift: k, score: chiSquared(decrypted), text: decrypted });
+  }
+  candidates.sort((a, b) => a.score - b.score);
+  return candidates;
+}
+
+/* ============================================================
+   Vigenère break
+   ============================================================ */
+
+function bestCaesarShiftForStream(stream) {
+  let best = { shift: 0, score: Infinity };
+  for (let k = 0; k < 26; k++) {
+    const score = chiSquared(caesarShift(stream, -k));
+    if (score < best.score) best = { shift: k, score };
+  }
+  return best;
+}
+
+function breakVigenere(ciphertext, maxKeyLen = 12) {
+  const lettersOnly = ciphertext.toUpperCase().replace(/[^A-Z]/g, '');
+  if (lettersOnly.length < 30) return null;
+
+  // Step 1: IoC for each candidate key length
+  const iocResults = [];
+  for (let n = 1; n <= Math.min(maxKeyLen, Math.floor(lettersOnly.length / 4)); n++) {
+    const streams = Array.from({ length: n }, () => '');
+    for (let i = 0; i < lettersOnly.length; i++) {
+      streams[i % n] += lettersOnly[i];
+    }
+    const avgIoC = streams.reduce((s, st) => s + indexOfCoincidence(st), 0) / n;
+    iocResults.push({ n, ioc: avgIoC });
+  }
+
+  // Pick smallest n with IoC > 0.06 — preferring shorter true key length
+  // (multiples of true key length would also give high IoC but we want the smallest)
+  let chosenN = 1;
+  for (const r of iocResults) {
+    if (r.ioc > 0.058) { chosenN = r.n; break; }
+  }
+  // fallback: pick highest IoC
+  if (chosenN === 1) {
+    chosenN = iocResults.slice().sort((a, b) => b.ioc - a.ioc)[0].n;
+  }
+
+  // Step 2: For each stream, find best Caesar shift
+  const streams = Array.from({ length: chosenN }, () => '');
+  for (let i = 0; i < lettersOnly.length; i++) {
+    streams[i % chosenN] += lettersOnly[i];
+  }
+  const shifts = streams.map(s => bestCaesarShiftForStream(s).shift);
+  const recoveredKey = shifts.map(s => String.fromCharCode(65 + s)).join('');
+
+  const recoveredText = vigenereDecrypt(ciphertext, recoveredKey);
+  return { iocResults, chosenN, recoveredKey, recoveredText };
+}
+
+/* ============================================================
+   UI HOOKUP — Caesar
+   ============================================================ */
+
+function renderAlphabets(shift) {
+  const plain = document.getElementById('caesar-alpha-plain');
+  const cipher = document.getElementById('caesar-alpha-cipher');
+  plain.innerHTML = '';
+  cipher.innerHTML = '';
+  for (let i = 0; i < 26; i++) {
+    plain.insertAdjacentHTML('beforeend', `<span class="letter">${String.fromCharCode(65 + i)}</span>`);
+    cipher.insertAdjacentHTML('beforeend', `<span class="letter shifted">${String.fromCharCode(65 + ((i + shift) % 26))}</span>`);
+  }
+}
+
+function caesarUpdate() {
+  const shift = parseInt(document.getElementById('caesar-shift').value, 10);
+  document.getElementById('caesar-shift-val').textContent = shift;
+  renderAlphabets(shift);
+  const plain = document.getElementById('caesar-plain').value;
+  document.getElementById('caesar-plain-display').textContent = plain;
+  document.getElementById('caesar-cipher-display').textContent = caesarEncrypt(plain, shift);
+}
+
+function caesarDoEncrypt() {
+  const shift = parseInt(document.getElementById('caesar-shift').value, 10);
+  const plain = document.getElementById('caesar-plain').value;
+  document.getElementById('caesar-cipher-display').textContent = caesarEncrypt(plain, shift);
+  document.getElementById('caesar-plain-display').textContent = plain;
+}
+
+function caesarDoDecrypt() {
+  const shift = parseInt(document.getElementById('caesar-shift').value, 10);
+  const cipher = document.getElementById('caesar-cipher-display').textContent;
+  document.getElementById('caesar-plain-display').textContent = caesarDecrypt(cipher, shift);
+}
+
+function setupCaesar() {
+  document.getElementById('caesar-shift').addEventListener('input', caesarUpdate);
+  document.getElementById('caesar-plain').addEventListener('input', caesarUpdate);
+  document.getElementById('caesar-encrypt').addEventListener('click', caesarDoEncrypt);
+  document.getElementById('caesar-decrypt').addEventListener('click', caesarDoDecrypt);
+  caesarUpdate();
+}
+
+/* ============================================================
+   UI HOOKUP — Caesar break
+   ============================================================ */
+
+function renderFreqChart(text, containerId) {
+  const c = document.getElementById(containerId);
+  c.innerHTML = '';
+  const observed = letterPercents(text);
+  // Two bars per letter? Just overlay: render observed as primary, expected as secondary outline
+  for (let i = 0; i < 26; i++) {
+    const obsHeight = Math.min(100, observed[i] * 6); // scale up: max ~16% → 96px
+    const expHeight = Math.min(100, ENGLISH_FREQ_ARR[i] * 6);
+    const cell = document.createElement('div');
+    cell.style.position = 'relative';
+    cell.style.display = 'flex';
+    cell.style.alignItems = 'flex-end';
+    cell.style.gap = '1px';
+    cell.style.height = '100%';
+    // observed bar
+    const ob = document.createElement('div');
+    ob.className = 'freq-bar';
+    ob.style.flex = '1';
+    ob.style.height = obsHeight + '%';
+    ob.innerHTML = `<span class="freq-letter">${String.fromCharCode(65 + i)}</span><span class="freq-pct">${observed[i].toFixed(1)}%</span>`;
+    cell.appendChild(ob);
+    // expected bar
+    const ex = document.createElement('div');
+    ex.className = 'freq-bar expected';
+    ex.style.flex = '1';
+    ex.style.height = expHeight + '%';
+    cell.appendChild(ex);
+    c.appendChild(cell);
+  }
+}
+
+function caesarBreak() {
+  const ct = document.getElementById('caesar-attack-input').value;
+  renderFreqChart(ct, 'caesar-freq-chart');
+  const candidates = breakCaesar(ct);
+  const list = document.getElementById('caesar-candidates');
+  list.style.display = '';
+  const rows = document.getElementById('caesar-candidate-rows');
+  rows.innerHTML = '';
+  candidates.forEach((c, idx) => {
+    const winner = idx === 0 ? 'winner' : '';
+    const preview = c.text.substring(0, 80) + (c.text.length > 80 ? '…' : '');
+    rows.insertAdjacentHTML('beforeend',
+      `<div class="candidate-row ${winner}">
+        <span class="shift">k = ${c.shift}</span>
+        <span class="score">χ² = ${c.score.toFixed(1)}</span>
+        <span class="preview">${escapeHtml(preview)}</span>
+      </div>`);
+  });
+  const recovered = document.getElementById('caesar-recovered');
+  recovered.style.display = '';
+  document.getElementById('caesar-recovered-text').textContent = candidates[0].text;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function setupCaesarBreak() {
+  document.getElementById('caesar-break').addEventListener('click', caesarBreak);
+  document.getElementById('caesar-attack-from-above').addEventListener('click', () => {
+    document.getElementById('caesar-attack-input').value =
+      document.getElementById('caesar-cipher-display').textContent;
+  });
+  // Initial: render expected-only chart
+  renderFreqChart('', 'caesar-freq-chart');
+}
+
+/* ============================================================
+   UI HOOKUP — Vigenère
+   ============================================================ */
+
+function renderVigAlignment(plain, key) {
+  const k = normalizeKey(key);
+  const plainRow = document.getElementById('vig-row-plain');
+  const keyRow = document.getElementById('vig-row-key');
+  const cipherRow = document.getElementById('vig-row-cipher');
+  plainRow.innerHTML = '';
+  keyRow.innerHTML = '';
+  cipherRow.innerHTML = '';
+  if (!k) return '';
+  let ki = 0;
+  let cipher = '';
+  for (let i = 0; i < plain.length; i++) {
+    const ch = plain[i];
+    if (/[a-zA-Z]/.test(ch)) {
+      const isUpper = ch >= 'A' && ch <= 'Z';
+      const base = isUpper ? 65 : 97;
+      const keyCh = k[ki % k.length];
+      const shift = keyCh.charCodeAt(0) - 65;
+      const cChar = String.fromCharCode(((ch.charCodeAt(0) - base + shift) % 26) + base);
+      plainRow.insertAdjacentHTML('beforeend', `<span class="ch plain">${ch}</span>`);
+      keyRow.insertAdjacentHTML('beforeend', `<span class="ch key">${keyCh}</span>`);
+      cipherRow.insertAdjacentHTML('beforeend', `<span class="ch cipher">${cChar}</span>`);
+      cipher += cChar;
+      ki++;
+    } else {
+      plainRow.insertAdjacentHTML('beforeend', `<span class="ch nonalpha">${ch === ' ' ? '·' : ch}</span>`);
+      keyRow.insertAdjacentHTML('beforeend', `<span class="ch nonalpha">·</span>`);
+      cipherRow.insertAdjacentHTML('beforeend', `<span class="ch nonalpha">${ch === ' ' ? '·' : ch}</span>`);
+      cipher += ch;
+    }
+    if (i > 0 && i % 60 === 0) {
+      plainRow.insertAdjacentHTML('beforeend', '<br>');
+      keyRow.insertAdjacentHTML('beforeend', '<br>');
+      cipherRow.insertAdjacentHTML('beforeend', '<br>');
+    }
+  }
+  return cipher;
+}
+
+function vigUpdate() {
+  const plain = document.getElementById('vig-plain').value;
+  const key = document.getElementById('vig-key').value;
+  const cipher = renderVigAlignment(plain, key);
+  document.getElementById('vig-cipher-display').textContent = cipher;
+}
+
+function setupVig() {
+  document.getElementById('vig-plain').addEventListener('input', vigUpdate);
+  document.getElementById('vig-key').addEventListener('input', vigUpdate);
+  document.getElementById('vig-encrypt').addEventListener('click', vigUpdate);
+  document.getElementById('vig-decrypt').addEventListener('click', () => {
+    const cipher = document.getElementById('vig-cipher-display').textContent;
+    const key = document.getElementById('vig-key').value;
+    const plain = vigenereDecrypt(cipher, key);
+    document.getElementById('vig-plain').value = plain;
+    vigUpdate();
+  });
+  vigUpdate();
+}
+
+/* ============================================================
+   UI HOOKUP — Vigenère break
+   ============================================================ */
+
+function vigBreak() {
+  const ct = document.getElementById('vig-attack-input').value;
+  const result = breakVigenere(ct);
+  const out = document.getElementById('vig-attack-output');
+  out.style.display = '';
+  if (!result) {
+    document.getElementById('vig-recovered-key').textContent = '(ciphertext too short)';
+    document.getElementById('vig-recovered-text').textContent = '—';
+    return;
+  }
+
+  // IoC table
+  const tbl = document.getElementById('vig-ioc-table');
+  let html = `<thead><tr><th>candidate key length</th><th>avg IoC</th><th>fits English?</th></tr></thead><tbody>`;
+  for (const r of result.iocResults) {
+    const winner = r.n === result.chosenN ? 'winner' : '';
+    const fits = r.ioc > 0.058 ? '✓ yes' : (r.ioc > 0.045 ? '~ borderline' : '✗ no');
+    html += `<tr class="${winner}"><td>n = ${r.n}</td><td>${r.ioc.toFixed(4)}</td><td>${fits}</td></tr>`;
+  }
+  html += '</tbody>';
+  tbl.innerHTML = html;
+
+  document.getElementById('vig-recovered-key').textContent = result.recoveredKey;
+  document.getElementById('vig-recovered-text').textContent = result.recoveredText;
+}
+
+function setupVigBreak() {
+  document.getElementById('vig-break').addEventListener('click', vigBreak);
+  document.getElementById('vig-attack-from-above').addEventListener('click', () => {
+    document.getElementById('vig-attack-input').value =
+      document.getElementById('vig-cipher-display').textContent;
+  });
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  setupCaesar();
+  setupCaesarBreak();
+  setupVig();
+  setupVigBreak();
+});
+</script>
+
+</body>
+</html>
